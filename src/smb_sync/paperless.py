@@ -237,6 +237,14 @@ class PaperlessClient:
     def _trash_document(self, document_id: int) -> None:
         self._send("DELETE", f"/api/documents/{document_id}/", tolerate=(404,))
 
+    def _has_note(self, path: str, note: str) -> bool:
+        response = self._send("GET", path)
+        # paperless answers a failed read with 200 and an error object, which
+        # fails the iteration below as an unexpected body
+        with _unexpected_body(f"GET {path}"):
+            present = any(n["note"] == note for n in response.json())
+        return present
+
     def fetch_users(self, group_name: str) -> list[PaperlessUser]:
         groups = self._get_all("/api/groups/", {"name__iexact": group_name})
         # the server filter ignores case, so "SMB" comes back for "smb"
@@ -296,22 +304,15 @@ class PaperlessClient:
 
     def ensure_document_note(self, document_id: int, note: str) -> None:
         # A retry finds the note of an earlier attempt and adds no second one.
-        # paperless answers a failed read with 200 and an error object, which
-        # fails the iteration below as an unexpected body.
         path = f"/api/documents/{document_id}/notes/"
-        response = self._send("GET", path)
-        with _unexpected_body(f"GET {path}"):
-            present = any(n["note"] == note for n in response.json())
-        if present:
+        if self._has_note(path, note):
             return
-        response = self._send("POST", path, json={"note": note})
-        # paperless also answers a note that it could not save with 200 and an
-        # error object, and a title set after a lost note ends the retries. A
-        # saved note comes back in the list of the notes of the document.
-        with _unexpected_body(f"POST {path}"):
-            notes = response.json()
-            saved = isinstance(notes, list) and any(n["note"] == note for n in notes)
-        if not saved:
+        self._send("POST", path, json={"note": note})
+        # The answer of the POST does not show the save. paperless answers a
+        # note that it could not save with 200 and an error object, and
+        # paperless-ngx 3.6.0 lists the notes from before the save. A title set
+        # after a lost note ends the retries, so a read of the notes decides.
+        if not self._has_note(path, note):
             raise PaperlessError(
                 f"paperless did not save the note on document {document_id}"
             )

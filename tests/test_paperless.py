@@ -32,7 +32,8 @@ class BrokenJsonResponse(FakeResponse):
 
 
 class FakeSession:
-    """Routes by exact URL and records every write request."""
+    """Routes by exact URL and records every write request. A list of responses
+    answers the GETs of its URL in turn."""
 
     def __init__(self, routes, delete_status=204, writes=None):
         self.routes = routes
@@ -43,7 +44,10 @@ class FakeSession:
 
     def request(self, method, url, **kwargs):
         if method == "GET":
-            return self.routes[url]
+            route = self.routes[url]
+            if isinstance(route, list):
+                return route.pop(0)
+            return route
         self.requests.append((method, url, kwargs.get("json")))
         if (method, url) in self.writes:
             return self.writes[(method, url)]
@@ -449,7 +453,10 @@ def test_a_note_goes_only_to_a_document_without_it():
             f"{BASE}/api/documents/40/notes/": FakeResponse(
                 [{"id": 1, "note": earlier}, {"id": 2, "note": note}]
             ),
-            f"{BASE}/api/documents/41/notes/": FakeResponse([{"id": 3, "note": earlier}]),
+            f"{BASE}/api/documents/41/notes/": [
+                FakeResponse([{"id": 3, "note": earlier}]),
+                FakeResponse([{"id": 3, "note": earlier}, {"id": 4, "note": note}]),
+            ],
         },
         writes={
             ("POST", f"{BASE}/api/documents/41/notes/"): FakeResponse(
@@ -462,6 +469,32 @@ def test_a_note_goes_only_to_a_document_without_it():
     assert session.requests == [
         ("POST", f"{BASE}/api/documents/41/notes/", {"note": note})
     ]
+
+
+def test_a_note_is_saved_when_the_post_answer_does_not_list_it():
+    note = "The username changed from 'dave' to 'erin'. The password is the same."
+    notes = f"{BASE}/api/documents/41/notes/"
+    client, session = make_client(
+        {notes: [FakeResponse([]), FakeResponse([{"id": 4, "note": note}])]},
+        # paperless-ngx 3.6.0 answers the first note of a document with the
+        # notes from before the save
+        writes={("POST", notes): FakeResponse([])},
+    )
+    client.ensure_document_note(41, note)
+    assert session.requests == [("POST", notes, {"note": note})]
+
+
+def test_a_note_missing_after_a_list_answer_of_the_post_fails():
+    notes = f"{BASE}/api/documents/41/notes/"
+    client, _ = make_client(
+        {notes: FakeResponse([])},
+        writes={("POST", notes): FakeResponse([])},
+    )
+    with pytest.raises(PaperlessError, match="did not save the note on document 41"):
+        client.ensure_document_note(
+            41,
+            "The username changed from 'dave' to 'erin'. The password is the same.",
+        )
 
 
 def test_a_note_that_paperless_did_not_save_fails():

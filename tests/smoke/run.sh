@@ -340,8 +340,10 @@ CAROL_GROUPS=$(compose exec -T smb id -Gn "$CAROL") || fail "could not read the 
 echo "== giving the inbox root the mode 0770 and the group of paperless =="
 # The README leaves the mode of the inbox to the host, and the accounts are no
 # members of the group of paperless. Through this root each login below reaches
-# its folder by the forced group of the share alone.
-compose exec -T smb sh -c 'chgrp paperless /shares/inbox && chmod 0770 /shares/inbox' \
+# its folder by the forced group of the share alone. The step names the group
+# by 10000, the group id of paperless in the compose file (USERMAP_GID), so the
+# logins fail where the entrypoint gives the forced group another id.
+compose exec -T smb sh -c 'chgrp 10000 /shares/inbox && chmod 0770 /shares/inbox' \
     || fail "could not give the inbox root the mode 0770 and the group of paperless"
 
 echo "== asserting the first password =="

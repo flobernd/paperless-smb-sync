@@ -161,11 +161,13 @@ updated, can give the password to another user. Keep the credentials documents o
 waits for its user but that the user of the token does not own stays untouched, with a warning.
 
 A failed upload is logged and not tried again. An upload that paperless accepts and then fails to import shows in the
-tasks of paperless and not in the log of the daemon. In both cases `smb-sync regen` makes a new document. When paperless
-does not answer the requests for the documents, the cycle still creates and removes accounts, but it makes no document.
-The document of an account that such a cycle removes stays in paperless, with the password of an account that is gone.
-The document holds the password in plaintext, and the full text search of that user finds it. With the AI features of
-paperless on, paperless can also put the text of a credentials document into its AI index.
+tasks of paperless and not in the log of the daemon. In both cases `smb-sync regen` makes a new document. Before
+paperless has imported the upload of a new account, `smb-sync regen` makes a second document, so the user gets two
+documents with the same title, and the earlier one, from the creation of the account, holds a password that Samba
+rejects. When paperless does not answer the requests for the documents, the cycle still creates and removes accounts,
+but it makes no document. The document of an account that such a cycle removes stays in paperless, with the password of
+an account that is gone. The document holds the password in plaintext, and the full text search of that user finds it.
+With the AI features of paperless on, paperless can also put the text of a credentials document into its AI index.
 
 ### The Samba volume holds the state
 
